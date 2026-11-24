@@ -18,8 +18,8 @@
   "d1_databases": [
     {
       "binding": "QUEST_DB",
-      "database_name": "xunxian-quest-archive-v2",
-      "database_id": "ca43e569-0c8b-429a-ae91-46ed990b1567"
+      "database_name": "xunxian-quest-archive-v3",
+      "database_id": "aa063ed2-3c59-4dad-89ff-d8912bd788ec"
     },
     {
       "binding": "VISITS_DB",
