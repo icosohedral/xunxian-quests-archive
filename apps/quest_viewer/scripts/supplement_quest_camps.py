@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sqlite3
 from pathlib import Path
 
@@ -12,7 +11,7 @@ DEFAULT_DATABASE = (
     / "outputs"
     / "quest_database"
     / "releases"
-    / "1.0.1"
+    / "1.0.3"
     / "quest.db"
 )
 DEFAULT_SOURCE = WORKSPACE_ROOT / "original_data" / "mb" / "camp" / "camp.txt"
@@ -49,23 +48,34 @@ def supplement(database_path: Path, source_path: Path) -> tuple[int, int]:
             raise RuntimeError(
                 f"完整阵营表仍缺少这些奖励引用：{sorted(unavailable_ids)}"
             )
+        connection.execute(
+            "INSERT OR IGNORE INTO source_file(source_file) VALUES (?)",
+            ("mb/camp/camp.txt",),
+        )
+        connection.execute(
+            "INSERT OR IGNORE INTO load_run(run_id) VALUES (?)",
+            ("manual-camp-supplement-20260725",),
+        )
         inserted = 0
         for camp_id in sorted(missing_ids):
-            camp_name, fields, source_row, raw_line = source_rows[camp_id]
+            camp_name, _fields, source_row, _raw_line = source_rows[camp_id]
             connection.execute(
                 """
                 INSERT INTO quest_camp (
-                    camp_id, camp_name, raw_values_json,
-                    source_file, source_row, raw_value, run_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    camp_id, camp_name,
+                    source_file_id, source_row, load_run_id
+                ) VALUES (
+                    ?, ?,
+                    (SELECT source_file_id FROM source_file WHERE source_file=?),
+                    ?,
+                    (SELECT load_run_id FROM load_run WHERE run_id=?)
+                )
                 """,
                 (
                     camp_id,
                     camp_name,
-                    json.dumps(fields, ensure_ascii=False),
                     "mb/camp/camp.txt",
                     source_row,
-                    raw_line,
                     "manual-camp-supplement-20260725",
                 ),
             )

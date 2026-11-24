@@ -21,7 +21,7 @@ SOURCE_DATABASE = (
     / "outputs"
     / "quest_database"
     / "releases"
-    / "1.0.1"
+    / "1.0.3"
     / "quest.db"
 )
 OUTPUT_DIRECTORY = WORKER_ROOT / "data"

@@ -8,6 +8,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from questdb.compact import compact_provenance
 from questdb.extended import (
     generate_quality_report,
     load_groups,
@@ -30,6 +31,9 @@ from questdb.normalized import (
 
 
 def install_views(db_path: Path) -> dict[str, Any]:
+    # The views read provenance through the lookup tables, so make sure the
+    # database is compacted first. This is a no-op on an already compacted file.
+    compaction = compact_provenance(db_path)
     views_path = Path(__file__).with_name("views.sql")
     connection = sqlite3.connect(db_path)
     try:
@@ -46,6 +50,7 @@ def install_views(db_path: Path) -> dict[str, Any]:
     finally:
         connection.close()
     return {
+        "provenance_compaction": compaction["status"],
         "view_count": len(views),
         "views": views,
         "foreign_key_violations": len(foreign_keys),

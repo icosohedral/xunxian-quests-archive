@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import copy
-import json
 import math
 import re
 import sqlite3
@@ -120,25 +119,19 @@ def _load_tab_name_index(path: Path) -> dict[int, str]:
     return names
 
 
-def _experience_amount(raw_values_json: str | None) -> int | None:
-    raw_values = json.loads(raw_values_json) if raw_values_json else []
-    formula = (
-        str(raw_values[75]).strip()
-        if len(raw_values) > 75 and raw_values[75]
-        else ""
-    )
+def _experience_amount(experience_formula: str | None) -> int | None:
+    formula = str(experience_formula).strip() if experience_formula else ""
     match = re.fullmatch(r"(?:cp|exp)\*(\d+)", formula)
     if not match:
         return None
     return int(match.group(1))
 
 
-def _experience_reward(raw_values_json: str | None) -> dict[str, Any] | None:
-    amount = _experience_amount(raw_values_json)
+def _experience_reward(experience_formula: str | None) -> dict[str, Any] | None:
+    amount = _experience_amount(experience_formula)
     if amount is None:
         return None
-    raw_values = json.loads(raw_values_json) if raw_values_json else []
-    formula = str(raw_values[75]).strip()
+    formula = str(experience_formula).strip()
     return {
         "reward_id": None,
         "reward_group": "experience",
@@ -183,16 +176,16 @@ def _sub_category_name(raw_category_name: str | None) -> str | None:
 def _area_context(
     *,
     fallback_area_name: str | None,
-    raw_values_json: str | None,
+    source_parent_area_name: str | None,
+    source_child_area_name: str | None,
     inferred_parent_area_name: str | None = None,
     canonical_parent_area_name: str | None = None,
 ) -> dict[str, str | None]:
-    raw_values = json.loads(raw_values_json) if raw_values_json else []
     parent_area_name = (
-        str(raw_values[8]).strip() if len(raw_values) > 8 and raw_values[8] else None
+        str(source_parent_area_name).strip() if source_parent_area_name else None
     )
     child_area_name = (
-        str(raw_values[9]).strip() if len(raw_values) > 9 and raw_values[9] else None
+        str(source_child_area_name).strip() if source_child_area_name else None
     ) or fallback_area_name
     parent_area_name = (
         canonical_parent_area_name
@@ -221,12 +214,12 @@ def _area_context(
 
 SEARCH_SOURCE_SQL = """
 WITH parent_counts AS (
-    SELECT TRIM(json_extract(raw_values_json, '$[9]')) AS child_name,
-           TRIM(json_extract(raw_values_json, '$[8]')) AS parent_name,
+    SELECT TRIM(child_area_name) AS child_name,
+           TRIM(parent_area_name) AS parent_name,
            COUNT(*) AS usage_count
     FROM quest_target
-    WHERE NULLIF(TRIM(json_extract(raw_values_json, '$[8]')), '') IS NOT NULL
-      AND NULLIF(TRIM(json_extract(raw_values_json, '$[9]')), '') IS NOT NULL
+    WHERE NULLIF(TRIM(parent_area_name), '') IS NOT NULL
+      AND NULLIF(TRIM(child_area_name), '') IS NOT NULL
     GROUP BY child_name, parent_name
 ),
 parent_map AS (
@@ -243,21 +236,21 @@ parent_map AS (
 ),
 enriched AS (
     SELECT qf.*,
-           q.raw_values_json AS quest_raw_values_json,
+           q.experience_formula AS quest_experience_formula,
            canonical_area_name(
                qf.area_id,
                qf.area_name,
-               NULLIF(TRIM(json_extract(qt.raw_values_json, '$[8]')), ''),
-               NULLIF(TRIM(json_extract(qt.raw_values_json, '$[9]')), ''),
+               NULLIF(TRIM(qt.parent_area_name), ''),
+               NULLIF(TRIM(qt.child_area_name), ''),
                pm.parent_name
            ) AS root_area_name,
-           NULLIF(TRIM(json_extract(qt.raw_values_json, '$[9]')), '')
+           NULLIF(TRIM(qt.child_area_name), '')
                AS subarea_name,
            display_area_name(
                qf.area_id,
                qf.area_name,
-               NULLIF(TRIM(json_extract(qt.raw_values_json, '$[8]')), ''),
-               NULLIF(TRIM(json_extract(qt.raw_values_json, '$[9]')), ''),
+               NULLIF(TRIM(qt.parent_area_name), ''),
+               NULLIF(TRIM(qt.child_area_name), ''),
                pm.parent_name
            ) AS display_area_name,
            main_category_name(qf.category_name)
@@ -271,7 +264,7 @@ enriched AS (
     LEFT JOIN quest_target qt ON qt.target_id=qf.tracking_target_id
     LEFT JOIN parent_map pm
       ON pm.child_name=COALESCE(
-          NULLIF(TRIM(json_extract(qt.raw_values_json, '$[9]')), ''),
+          NULLIF(TRIM(qt.child_area_name), ''),
           qf.area_name
       )
 ),
@@ -396,7 +389,7 @@ class QuestRepository:
         connection.create_function(
             "experience_reward",
             1,
-            lambda raw_values_json: _experience_amount(raw_values_json) or 0,
+            lambda experience_formula: _experience_amount(experience_formula) or 0,
         )
 
     def search(
@@ -528,7 +521,7 @@ class QuestRepository:
                        display_area_name, root_area_name, subarea_name,
                        text_row_count, objective_count, reward_count,
                        source_variant_count,
-                       experience_reward(quest_raw_values_json) AS experience
+                       experience_reward(quest_experience_formula) AS experience
                 FROM ranked
                 WHERE rank_no = 1
                 """
@@ -602,12 +595,12 @@ class QuestRepository:
                 connection.execute(
                     """
                     WITH parent_counts AS (
-                        SELECT TRIM(json_extract(raw_values_json, '$[9]')) AS child_name,
-                               TRIM(json_extract(raw_values_json, '$[8]')) AS parent_name,
+                        SELECT TRIM(child_area_name) AS child_name,
+                               TRIM(parent_area_name) AS parent_name,
                                COUNT(*) AS usage_count
                         FROM quest_target
-                        WHERE NULLIF(TRIM(json_extract(raw_values_json, '$[8]')), '') IS NOT NULL
-                          AND NULLIF(TRIM(json_extract(raw_values_json, '$[9]')), '') IS NOT NULL
+                        WHERE NULLIF(TRIM(parent_area_name), '') IS NOT NULL
+                          AND NULLIF(TRIM(child_area_name), '') IS NOT NULL
                         GROUP BY child_name, parent_name
                     ),
                     parent_map AS (
@@ -627,8 +620,8 @@ class QuestRepository:
                                canonical_area_name(
                                    qf.area_id,
                                    qf.area_name,
-                                   NULLIF(TRIM(json_extract(qt.raw_values_json, '$[8]')), ''),
-                                   NULLIF(TRIM(json_extract(qt.raw_values_json, '$[9]')), ''),
+                                   NULLIF(TRIM(qt.parent_area_name), ''),
+                                   NULLIF(TRIM(qt.child_area_name), ''),
                                    pm.parent_name
                                ) AS root_area_name
                         FROM quest_full qf
@@ -636,7 +629,7 @@ class QuestRepository:
                           ON qt.target_id=qf.tracking_target_id
                         LEFT JOIN parent_map pm
                           ON pm.child_name=COALESCE(
-                              NULLIF(TRIM(json_extract(qt.raw_values_json, '$[9]')), ''),
+                              NULLIF(TRIM(qt.child_area_name), ''),
                               qf.area_name
                           )
                     ),
@@ -756,27 +749,28 @@ class QuestRepository:
             target_area_row = connection.execute(
                 """
                 WITH current_target AS (
-                    SELECT raw_values_json,
-                           NULLIF(TRIM(json_extract(raw_values_json, '$[9]')), '')
+                    SELECT parent_area_name, child_area_name,
+                           NULLIF(TRIM(child_area_name), '')
                                AS child_name
                     FROM quest_target
                     WHERE target_id=?
                 ),
                 parent_counts AS (
                     SELECT TRIM(
-                               json_extract(candidate.raw_values_json, '$[8]')
+                               candidate.parent_area_name
                            ) AS parent_name,
                            COUNT(*) AS usage_count
                     FROM quest_target candidate, current_target
                     WHERE NULLIF(
-                              TRIM(json_extract(candidate.raw_values_json, '$[8]')),
+                              TRIM(candidate.parent_area_name),
                               ''
                           ) IS NOT NULL
-                      AND TRIM(json_extract(candidate.raw_values_json, '$[9]'))
+                      AND TRIM(candidate.child_area_name)
                           = current_target.child_name
                     GROUP BY parent_name
                 )
-                SELECT current_target.raw_values_json,
+                SELECT current_target.parent_area_name,
+                       current_target.child_area_name,
                        (
                            SELECT parent_name
                            FROM parent_counts
@@ -788,14 +782,10 @@ class QuestRepository:
                 """,
                 (summary.get("tracking_target_id"),),
             ).fetchone()
-            target_raw_json = (
-                target_area_row["raw_values_json"] if target_area_row else None
-            )
-            target_raw_values = json.loads(target_raw_json) if target_raw_json else []
             explicit_parent = (
-                target_raw_values[8] if len(target_raw_values) > 8 else None
+                target_area_row["parent_area_name"] if target_area_row else None
             )
-            child_area = target_raw_values[9] if len(target_raw_values) > 9 else None
+            child_area = target_area_row["child_area_name"] if target_area_row else None
             inferred_parent = (
                 target_area_row["inferred_parent_area_name"]
                 if target_area_row
@@ -803,7 +793,8 @@ class QuestRepository:
             )
             summary_area = _area_context(
                 fallback_area_name=summary.get("area_name"),
-                raw_values_json=target_raw_json,
+                source_parent_area_name=explicit_parent,
+                source_child_area_name=child_area,
                 inferred_parent_area_name=inferred_parent,
                 canonical_parent_area_name=self._canonical_area_name(
                     summary.get("area_id"),
@@ -820,12 +811,14 @@ class QuestRepository:
                 summary["sub_category_name"],
             ) = _category_taxonomy(summary.get("category_name"))
 
-            parsed_raw = [json.loads(row["raw_values_json"]) for row in variants]
-            conflict_columns: list[int] = []
-            if len(parsed_raw) > 1:
-                for index in range(1, len(parsed_raw[0])):
-                    if len({row[index] for row in parsed_raw}) > 1:
-                        conflict_columns.append(index + 1)
+            conflict_columns: list[int] = [
+                row[0]
+                for row in connection.execute(
+                    "SELECT column_no FROM quest_variant_conflict "
+                    "WHERE quest_id=? ORDER BY column_no",
+                    (quest_id,),
+                )
+            ]
             aliases = [
                 row["quest_name"]
                 for row in variants[1:]
@@ -908,26 +901,26 @@ class QuestRepository:
                         reward.get("object_id"),
                     )
             experience_reward = _experience_reward(
-                primary.get("raw_values_json")
+                primary.get("experience_formula")
             )
             if experience_reward:
                 rewards.append(experience_reward)
             locations = _dicts(
                 connection.execute(
                     """
-                    SELECT ql.*, qt.raw_values_json,
+                    SELECT ql.*, qt.parent_area_name, qt.child_area_name,
                            (
-                               SELECT TRIM(json_extract(candidate.raw_values_json, '$[8]'))
+                               SELECT TRIM(candidate.parent_area_name)
                                FROM quest_target candidate
                                WHERE NULLIF(
-                                   TRIM(json_extract(candidate.raw_values_json, '$[8]')),
+                                   TRIM(candidate.parent_area_name),
                                    ''
                                ) IS NOT NULL
-                                 AND TRIM(json_extract(candidate.raw_values_json, '$[9]'))
-                                     = TRIM(json_extract(qt.raw_values_json, '$[9]'))
-                               GROUP BY TRIM(json_extract(candidate.raw_values_json, '$[8]'))
+                                 AND TRIM(candidate.child_area_name)
+                                     = TRIM(qt.child_area_name)
+                               GROUP BY TRIM(candidate.parent_area_name)
                                ORDER BY COUNT(*) DESC,
-                                        TRIM(json_extract(candidate.raw_values_json, '$[8]'))
+                                        TRIM(candidate.parent_area_name)
                                LIMIT 1
                            ) AS inferred_parent_area_name
                     FROM quest_location_detail ql
@@ -939,22 +932,15 @@ class QuestRepository:
                 )
             )
             for location in locations:
-                location_raw_json = location.pop("raw_values_json", None)
-                location_raw_values = (
-                    json.loads(location_raw_json) if location_raw_json else []
-                )
-                explicit_parent = (
-                    location_raw_values[8] if len(location_raw_values) > 8 else None
-                )
-                child_area = (
-                    location_raw_values[9] if len(location_raw_values) > 9 else None
-                )
+                explicit_parent = location.pop("parent_area_name", None)
+                child_area = location.pop("child_area_name", None)
                 inferred_parent = location.pop(
                     "inferred_parent_area_name", None
                 )
                 location_area = _area_context(
                     fallback_area_name=location.get("area_name"),
-                    raw_values_json=location_raw_json,
+                    source_parent_area_name=explicit_parent,
+                    source_child_area_name=child_area,
                     inferred_parent_area_name=inferred_parent,
                     canonical_parent_area_name=self._canonical_area_name(
                         location.get("area_id"),
@@ -1104,7 +1090,7 @@ class QuestRepository:
             row = connection.execute(
                 """
                 SELECT quest_npc_id AS object_id, quest_npc_name,
-                       source_file, source_row
+                       source_file_id, source_row
                 FROM quest_npc
                 WHERE quest_npc_id=?
                 LIMIT 1
@@ -1201,7 +1187,7 @@ class QuestRepository:
                 row = connection.execute(
                     """
                     SELECT p.call_profile_id, p.speaker_profile_name,
-                           p.variant_count, p.source_file, p.source_row,
+                           p.variant_count, p.source_file_id, p.source_row,
                            (
                                SELECT call_text
                                FROM character_call_variant
@@ -1239,20 +1225,20 @@ class QuestRepository:
                 row = connection.execute(
                     """
                     SELECT qt.target_id, qt.target_name, qt.area_name,
-                           qt.resource_key, qt.source_file, qt.source_row,
-                           qt.raw_values_json,
+                           qt.resource_key, qt.source_file_id, qt.source_row,
+                           qt.parent_area_name, qt.child_area_name,
                            (
-                               SELECT TRIM(json_extract(candidate.raw_values_json, '$[8]'))
+                               SELECT TRIM(candidate.parent_area_name)
                                FROM quest_target candidate
                                WHERE NULLIF(
-                                   TRIM(json_extract(candidate.raw_values_json, '$[8]')),
+                                   TRIM(candidate.parent_area_name),
                                    ''
                                ) IS NOT NULL
-                                 AND TRIM(json_extract(candidate.raw_values_json, '$[9]'))
-                                     = TRIM(json_extract(qt.raw_values_json, '$[9]'))
-                               GROUP BY TRIM(json_extract(candidate.raw_values_json, '$[8]'))
+                                 AND TRIM(candidate.child_area_name)
+                                     = TRIM(qt.child_area_name)
+                               GROUP BY TRIM(candidate.parent_area_name)
                                ORDER BY COUNT(*) DESC,
-                                        TRIM(json_extract(candidate.raw_values_json, '$[8]'))
+                                        TRIM(candidate.parent_area_name)
                                LIMIT 1
                            ) AS inferred_parent_area_name,
                            a.area_id
@@ -1265,26 +1251,15 @@ class QuestRepository:
                 ).fetchone()
                 if row:
                     result = dict(row)
-                    target_raw_json = result.pop("raw_values_json", None)
-                    target_raw_values = (
-                        json.loads(target_raw_json) if target_raw_json else []
-                    )
-                    explicit_parent = (
-                        target_raw_values[8]
-                        if len(target_raw_values) > 8
-                        else None
-                    )
-                    child_area = (
-                        target_raw_values[9]
-                        if len(target_raw_values) > 9
-                        else None
-                    )
+                    explicit_parent = result.pop("parent_area_name", None)
+                    child_area = result.pop("child_area_name", None)
                     inferred_parent = result.pop(
                         "inferred_parent_area_name", None
                     )
                     area = _area_context(
                         fallback_area_name=result.get("area_name"),
-                        raw_values_json=target_raw_json,
+                        source_parent_area_name=explicit_parent,
+                        source_child_area_name=child_area,
                         inferred_parent_area_name=inferred_parent,
                         canonical_parent_area_name=self._canonical_area_name(
                             result.get("area_id"),
@@ -1315,7 +1290,7 @@ class QuestRepository:
                     connection.execute(
                         """
                         SELECT qo.object_id, qo.amount, qn.quest_npc_name,
-                               qn.source_file, qn.source_row
+                               qn.source_file_id, qn.source_row
                         FROM quest_objective qo
                         JOIN quest_npc qn ON qn.quest_npc_id=qo.object_id
                         WHERE qo.quest_id=? AND qo.version_no=?
@@ -1355,7 +1330,7 @@ class QuestRepository:
                     connection.execute(
                         """
                         SELECT qo.object_id, qo.amount, qi.quest_item_name,
-                               qi.source_file, qi.source_row
+                               qi.source_file_id, qi.source_row
                         FROM quest_objective qo
                         JOIN quest_item qi ON qi.quest_item_id=qo.object_id
                         WHERE qo.quest_id=? AND qo.version_no=?

@@ -35,6 +35,7 @@ def _required_tables_exist(connection: sqlite3.Connection) -> None:
         "quest_condition",
         "quest_objective",
         "quest_endpoint",
+        "source_file",
     }
     missing = required - tables
     if missing:
@@ -59,9 +60,11 @@ def _candidate_rows(connection: sqlite3.Connection) -> list[dict[str, Any]]:
                     WHEN 21 THEN 'title_reward'
                 END AS relation_type,
                 reward.amount,
-                reward.source_file,
+                source_file.source_file,
                 reward.source_row
             FROM quest_reward AS reward
+            LEFT JOIN source_file
+              ON source_file.source_file_id = reward.source_file_id
             JOIN quest
               ON quest.quest_id = reward.quest_id
              AND quest.version_no = reward.version_no
@@ -83,9 +86,11 @@ def _candidate_rows(connection: sqlite3.Connection) -> list[dict[str, Any]]:
                 quest.quest_name,
                 'required' AS relation_type,
                 NULL AS amount,
-                condition.source_file,
+                source_file.source_file,
                 condition.source_row
             FROM quest_condition AS condition
+            LEFT JOIN source_file
+              ON source_file.source_file_id = condition.source_file_id
             JOIN quest
               ON quest.quest_id = condition.quest_id
              AND quest.version_no = condition.version_no
@@ -104,9 +109,11 @@ def _candidate_rows(connection: sqlite3.Connection) -> list[dict[str, Any]]:
                 quest.quest_name,
                 'objective' AS relation_type,
                 objective.amount,
-                objective.source_file,
+                source_file.source_file,
                 objective.source_row
             FROM quest_objective AS objective
+            LEFT JOIN source_file
+              ON source_file.source_file_id = objective.source_file_id
             JOIN quest
               ON quest.quest_id = objective.quest_id
              AND quest.version_no = objective.version_no
@@ -128,9 +135,11 @@ def _candidate_rows(connection: sqlite3.Connection) -> list[dict[str, Any]]:
                     WHEN 'submit' THEN 'submit_endpoint'
                 END AS relation_type,
                 NULL AS amount,
-                endpoint.source_file,
+                source_file.source_file,
                 endpoint.source_row
             FROM quest_endpoint AS endpoint
+            LEFT JOIN source_file
+              ON source_file.source_file_id = endpoint.source_file_id
             JOIN quest
               ON quest.quest_id = endpoint.quest_id
              AND quest.version_no = endpoint.version_no

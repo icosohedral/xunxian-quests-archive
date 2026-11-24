@@ -15,6 +15,12 @@ def _build_fixture(path: Path) -> None:
             INSERT INTO build_meta VALUES
                 ('created_at', '2026-07-28T00:00:00Z');
 
+            CREATE TABLE source_file (
+                source_file_id INTEGER PRIMARY KEY,
+                source_file TEXT NOT NULL UNIQUE
+            );
+            INSERT INTO source_file VALUES (1, 'fixtures/quest.tsv');
+
             CREATE TABLE quest (
                 quest_id INTEGER,
                 version_no INTEGER,
@@ -28,23 +34,23 @@ def _build_fixture(path: Path) -> None:
                 quest_id INTEGER,
                 version_no INTEGER,
                 amount INTEGER,
-                source_file TEXT,
+                source_file_id INTEGER,
                 source_row INTEGER
             );
             INSERT INTO quest_reward VALUES
-                (2, 1515, 800001, 1, 2, 'fixtures/quest.tsv', 2),
-                (21, 1515, 800001, 1, 1, 'fixtures/quest.tsv', 2);
+                (2, 1515, 800001, 1, 2, 1, 2),
+                (21, 1515, 800001, 1, 1, 1, 2);
 
             CREATE TABLE quest_condition (
                 object_type_id INTEGER,
                 object_id INTEGER,
                 quest_id INTEGER,
                 version_no INTEGER,
-                source_file TEXT,
+                source_file_id INTEGER,
                 source_row INTEGER
             );
             INSERT INTO quest_condition VALUES
-                (2, 1515, 800001, 1, 'fixtures/quest.tsv', 2);
+                (2, 1515, 800001, 1, 1, 2);
 
             CREATE TABLE quest_objective (
                 object_type_id INTEGER,
@@ -52,11 +58,11 @@ def _build_fixture(path: Path) -> None:
                 quest_id INTEGER,
                 version_no INTEGER,
                 amount INTEGER,
-                source_file TEXT,
+                source_file_id INTEGER,
                 source_row INTEGER
             );
             INSERT INTO quest_objective VALUES
-                (2, 1515, 800001, 1, 3, 'fixtures/quest.tsv', 2);
+                (2, 1515, 800001, 1, 3, 1, 2);
 
             CREATE TABLE quest_endpoint (
                 object_type_id INTEGER,
@@ -64,11 +70,11 @@ def _build_fixture(path: Path) -> None:
                 quest_id INTEGER,
                 version_no INTEGER,
                 endpoint_kind TEXT,
-                source_file TEXT,
+                source_file_id INTEGER,
                 source_row INTEGER
             );
             INSERT INTO quest_endpoint VALUES
-                (2, 1515, 800001, 1, 'accept', 'fixtures/quest.tsv', 2);
+                (2, 1515, 800001, 1, 'accept', 1, 2);
             """
         )
 

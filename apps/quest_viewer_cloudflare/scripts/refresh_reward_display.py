@@ -48,10 +48,10 @@ def _experience_by_quest() -> dict[int, tuple[int, str]]:
     with sqlite3.connect(SOURCE_DATABASE) as connection:
         rows = connection.execute(
             """
-            SELECT quest_id, raw_values_json
+            SELECT quest_id, experience_formula
             FROM (
                 SELECT quest_id,
-                       raw_values_json,
+                       experience_formula,
                        ROW_NUMBER() OVER (
                            PARTITION BY quest_id
                            ORDER BY source_row, version_no
@@ -61,13 +61,8 @@ def _experience_by_quest() -> dict[int, tuple[int, str]]:
             WHERE rank_no=1
             """
         )
-        for quest_id, raw_values_json in rows:
-            raw_values = json.loads(raw_values_json)
-            formula = (
-                str(raw_values[75]).strip()
-                if len(raw_values) > 75 and raw_values[75]
-                else ""
-            )
+        for quest_id, experience_formula in rows:
+            formula = str(experience_formula).strip() if experience_formula else ""
             match = re.fullmatch(r"(?:cp|exp)\*(\d+)", formula)
             if match:
                 result[int(quest_id)] = (int(match.group(1)), formula)

@@ -55,7 +55,8 @@ FROM unresolved_reference
 ORDER BY quest_id, version_no, reference_context, slot_no;
 
 -- 10. 查看全部原始版本冲突。
-SELECT quest_id, version_no, quest_name, source_file, source_row
-FROM quest
-WHERE conflict_flag = 1
-ORDER BY quest_id, version_no;
+SELECT q.quest_id, q.version_no, q.quest_name, sf.source_file, q.source_row
+FROM quest q
+JOIN source_file sf ON sf.source_file_id = q.source_file_id
+WHERE q.conflict_flag = 1
+ORDER BY q.quest_id, q.version_no;

@@ -1251,13 +1251,28 @@ def validate_database(db_path: Path, *, scope: str) -> dict[str, Any]:
                 5, 7, 11, 15, 19, 23, 27, 30, 33, 36, 39,
                 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72,
             ]
-            for row in connection.execute("SELECT raw_values_json FROM quest"):
-                values = json.loads(row[0])
-                for base in npc_type_columns:
-                    if _value(values, base) == "3":
-                        object_id = _to_int(_value(values, base + 1))
-                        if object_id is not None:
-                            referenced_npcs.add(object_id)
+            quest_columns = {
+                row[1] for row in connection.execute("PRAGMA table_info(quest)")
+            }
+            if "raw_values_json" in quest_columns:
+                for row in connection.execute("SELECT raw_values_json FROM quest"):
+                    values = json.loads(row[0])
+                    for base in npc_type_columns:
+                        if _value(values, base) == "3":
+                            object_id = _to_int(_value(values, base + 1))
+                            if object_id is not None:
+                                referenced_npcs.add(object_id)
+            else:
+                # Release databases no longer carry the raw rows. Those NPC
+                # columns are loaded into the endpoint and objective tables.
+                referenced_npcs = {
+                    row[0]
+                    for table in ("quest_endpoint", "quest_objective")
+                    for row in connection.execute(
+                        f"SELECT object_id FROM {table} "
+                        "WHERE object_type_id=3 AND object_id IS NOT NULL"
+                    )
+                }
             known_npcs = {
                 row[0] for row in connection.execute("SELECT quest_npc_id FROM quest_npc")
             }

@@ -48,7 +48,7 @@ uv run uvicorn quest_viewer.app:app --host 127.0.0.1 --port 8000
 默认数据库：
 
 ```text
-../../outputs/quest_database/releases/1.0.1/quest.db
+../../outputs/quest_database/releases/1.0.3/quest.db
 ```
 
 也可以指定其他兼容版本：

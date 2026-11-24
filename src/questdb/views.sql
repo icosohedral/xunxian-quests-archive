@@ -47,9 +47,9 @@ SELECT
     (SELECT COUNT(*) FROM quest_objective qo WHERE qo.quest_id=q.quest_id AND qo.version_no=q.version_no) AS objective_count,
     (SELECT COUNT(*) FROM quest_reward qr WHERE qr.quest_id=q.quest_id AND qr.version_no=q.version_no) AS reward_count,
     (SELECT COUNT(*) FROM quest_relation rel WHERE rel.from_quest_id=q.quest_id AND rel.from_version_no=q.version_no) AS outgoing_relation_count,
-    q.source_file,
+    (SELECT sf.source_file FROM source_file sf WHERE sf.source_file_id=q.source_file_id) AS source_file,
     q.source_row,
-    q.run_id
+    (SELECT lr.run_id FROM load_run lr WHERE lr.load_run_id=q.load_run_id) AS run_id
 FROM quest q
 LEFT JOIN quest_category c ON c.category_id=q.category_id
 LEFT JOIN quest_target t ON t.target_id=q.tracking_target_id
@@ -69,9 +69,9 @@ SELECT
     tx.hint_text,
     tx.progress_dialogue,
     tx.completion_dialogue,
-    tx.source_file,
+    (SELECT sf.source_file FROM source_file sf WHERE sf.source_file_id=tx.source_file_id) AS source_file,
     tx.source_row,
-    tx.run_id
+    (SELECT lr.run_id FROM load_run lr WHERE lr.load_run_id=tx.load_run_id) AS run_id
 FROM quest_text tx
 LEFT JOIN quest q
   ON q.quest_id=tx.linked_quest_id AND q.version_no=1;
@@ -91,9 +91,9 @@ SELECT
       WHEN 3 THEN (SELECT n.quest_npc_name FROM quest_npc n WHERE n.quest_npc_id=ep.object_id)
     END AS object_name,
     ep.resolved,
-    ep.source_file,
+    (SELECT sf.source_file FROM source_file sf WHERE sf.source_file_id=ep.source_file_id) AS source_file,
     ep.source_row,
-    ep.run_id
+    (SELECT lr.run_id FROM load_run lr WHERE lr.load_run_id=ep.load_run_id) AS run_id
 FROM quest_endpoint ep
 JOIN quest q ON q.quest_id=ep.quest_id AND q.version_no=ep.version_no
 JOIN object_type ot ON ot.object_type_id=ep.object_type_id;
@@ -120,9 +120,9 @@ SELECT
     END AS object_name,
     qr.amount,
     qr.item_resolved,
-    qr.source_file,
+    (SELECT sf.source_file FROM source_file sf WHERE sf.source_file_id=qr.source_file_id) AS source_file,
     qr.source_row,
-    qr.run_id
+    (SELECT lr.run_id FROM load_run lr WHERE lr.load_run_id=qr.load_run_id) AS run_id
 FROM quest_reward qr
 JOIN quest q ON q.quest_id=qr.quest_id AND q.version_no=qr.version_no
 JOIN object_type ot ON ot.object_type_id=qr.object_type_id;
@@ -138,9 +138,9 @@ SELECT
     (SELECT q2.quest_name FROM quest q2 WHERE q2.quest_id=rel.to_quest_id ORDER BY q2.version_no LIMIT 1) AS to_quest_name,
     rel.relation_type,
     rel.slot_no,
-    rel.source_file,
+    (SELECT sf.source_file FROM source_file sf WHERE sf.source_file_id=rel.source_file_id) AS source_file,
     rel.source_row,
-    rel.run_id
+    (SELECT lr.run_id FROM load_run lr WHERE lr.load_run_id=rel.load_run_id) AS run_id
 FROM quest_relation rel
 JOIN quest q1 ON q1.quest_id=rel.from_quest_id AND q1.version_no=rel.from_version_no;
 
@@ -157,9 +157,9 @@ SELECT
     COALESCE(a.area_name, lc.fallback_area_name) AS area_name,
     a.resource_key AS area_resource_key,
     lc.area_resolved,
-    t.source_file,
+    (SELECT sf.source_file FROM source_file sf WHERE sf.source_file_id=t.source_file_id) AS source_file,
     t.source_row,
-    t.run_id
+    (SELECT lr.run_id FROM load_run lr WHERE lr.load_run_id=t.load_run_id) AS run_id
 FROM quest q
 JOIN quest_target t ON t.target_id=q.tracking_target_id
 LEFT JOIN location_context lc ON lc.target_id=t.target_id

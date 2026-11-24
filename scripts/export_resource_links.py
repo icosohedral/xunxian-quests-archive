@@ -17,7 +17,7 @@ def main() -> None:
         "--database",
         type=Path,
         default=PROJECT_ROOT
-        / "outputs/quest_database/releases/1.0.1/quest.db",
+        / "outputs/quest_database/releases/1.0.3/quest.db",
     )
     parser.add_argument(
         "--output",
